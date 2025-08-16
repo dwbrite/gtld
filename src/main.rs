@@ -6,6 +6,7 @@ use std::thread::sleep;
 use std::time::Duration;
 use anyhow::anyhow;
 use dialoguer::console::style;
+use dialoguer::Select;
 use serialport::{available_ports, SerialPort, SerialPortInfo};
 use structopt::StructOpt;
 
@@ -70,9 +71,17 @@ fn get_port() -> anyhow::Result<Box<dyn SerialPort>> {
             Ok(port)
         }
         ports => {
-            println!("Multiple USB serial ports found, selecting first:");
-            let first = ports.first().unwrap();
-            let mut port = serialport::new(&first.port_name, 115_200)
+            println!("Multiple USB serial ports found");
+
+            let port_names: Vec<String> = ports.iter().map(|port| port.port_name.clone()).collect();
+
+            let selected = Select::new()
+                .with_prompt("Select your USB serial port")
+                .default(0)
+                .items(&port_names)
+                .interact().expect("this should work?");
+
+            let mut port = serialport::new(&port_names[selected], 115_200)
                 .timeout(Duration::from_millis(20000))
                 .open()
                 .expect("Failed to open port");
