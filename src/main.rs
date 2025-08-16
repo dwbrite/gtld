@@ -139,10 +139,12 @@ pub fn write_bank(port: &mut Box<dyn SerialPort>, bank: u8, data: &[u8]) {
         port.write_all(header.as_bytes()).expect("write header failed");
         port.flush().ok();
 
-        sleep(Duration::from_millis(10));
+        sleep(Duration::from_millis(50));
 
         port.write_all(&data[chunk_start..chunk_end]).expect("write data failed");
         port.flush().ok();
+
+        sleep(Duration::from_millis(20));
 
         wait_for_str(port, "ACK");
     }
