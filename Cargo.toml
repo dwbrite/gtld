@@ -3,6 +3,9 @@ name = "gtld"
 version = "0.1.0"
 edition = "2024"
 
+description = "GameTank Loader! For loading gametank roms onto 2M Flash cartridges using the Gametank Cartridge Programmer v4"
+license = "MIT"
+
 [dependencies]
 
 serialport="4.7.2"
