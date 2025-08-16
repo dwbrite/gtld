@@ -69,9 +69,15 @@ fn get_port() -> anyhow::Result<Box<dyn SerialPort>> {
 
             Ok(port)
         }
-        _ => {
-            println!("Multiple USB serial ports found:");
-            Err(anyhow::anyhow!("Multiple USB serial ports found! Selector not implemented :'("))
+        ports => {
+            println!("Multiple USB serial ports found, selecting first:");
+            let first = ports.first().unwrap();
+            let mut port = serialport::new(&first.port_name, 115_200)
+                .timeout(Duration::from_millis(20000))
+                .open()
+                .expect("Failed to open port");
+
+            Ok(port)
         }
     }
 }
@@ -83,6 +89,8 @@ fn load_rom(port: &mut Box<dyn SerialPort>, file: Option<String>) -> anyhow::Res
 
     read_output(port);
     write_all(port, rom_buffer);
+
+    port.flush()?;
 
     Ok("go check it".to_string())
 }
