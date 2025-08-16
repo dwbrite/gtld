@@ -9,9 +9,12 @@ use dialoguer::console::style;
 use dialoguer::Select;
 use serialport::{available_ports, SerialPort, SerialPortInfo};
 use structopt::StructOpt;
+use tempfile::NamedTempFile;
 
 static BADAPPLE: &[u8] = include_bytes!("badapple.gtr");
 static CUBICLE: &[u8] = include_bytes!("cubicle.gtr");
+
+static FIRMWARE: &[u8] = include_bytes!("latest-fw.hex");
 
 #[derive(Debug, PartialEq, StructOpt)]
 #[structopt(
@@ -25,8 +28,14 @@ struct Opt {
 #[derive(Debug, PartialEq, StructOpt)]
 enum Subcommands {
     Load { file: Option<String> },
-    Checksum { }, // unimplemented
-    Dump { }, // unimplemented
+    Dump { },
+    DangerZone(DangerZone),
+}
+
+#[derive(Debug, PartialEq, StructOpt)]
+enum DangerZone {
+    FwUpdate  { file: Option<String> },
+    SelfDestruct
 }
 
 fn main() {
@@ -37,16 +46,27 @@ fn main() {
             let mut port = get_port().expect("failed to open port");
             load_rom(&mut port, file).expect("failed to load rom");
         }
-        Subcommands::Checksum { .. } => {
-            println!("not implemented");
-        }
         Subcommands::Dump { .. } => {
-            println!("not implemented");
+            let mut port = get_port().expect("failed to open port");
+            dump(&mut port);
+        }
+        Subcommands::DangerZone(DangerZone::FwUpdate { file }) => {
+            let mut port = select_port().expect("failed to select port");
+            flash_firmware(port, file)
+        }
+        Subcommands::DangerZone(DangerZone::SelfDestruct) => {
+            println!("{}", style("What is *wrong* with you???").dim().italic());
+            sleep(Duration::from_secs(1));
+
+            println!("{}", style("...").dim());
+
+            sleep(Duration::from_secs(2));
+            println!("{}", style("💥💥💥").red().bold().italic());
         }
     }
 }
 
-fn get_port() -> anyhow::Result<Box<dyn SerialPort>> {
+fn select_port() -> anyhow::Result<String> {
     let ports = available_ports().expect("No ports found!");
 
     // filter ports for USB serial on linux/windows/macos
@@ -63,12 +83,7 @@ fn get_port() -> anyhow::Result<Box<dyn SerialPort>> {
         },
         [p] => {
             println!("Using {}", p.port_name);
-            let mut port = serialport::new(&p.port_name, 115_200)
-                .timeout(Duration::from_millis(20000))
-                .open()
-                .expect("Failed to open port");
-
-            Ok(port)
+            Ok(p.port_name.clone())
         }
         ports => {
             println!("Multiple USB serial ports found");
@@ -81,14 +96,20 @@ fn get_port() -> anyhow::Result<Box<dyn SerialPort>> {
                 .items(&port_names)
                 .interact().expect("this should work?");
 
-            let mut port = serialport::new(&port_names[selected], 115_200)
-                .timeout(Duration::from_millis(20000))
-                .open()
-                .expect("Failed to open port");
-
-            Ok(port)
+            Ok(port_names[selected].clone())
         }
     }
+}
+
+fn get_port() -> anyhow::Result<Box<dyn SerialPort>> {
+    let port_name = select_port()?;
+
+    let mut port = serialport::new(&port_name, 115_200)
+        .timeout(Duration::from_millis(20000))
+        .open()
+        .expect("Failed to open port");
+
+    Ok(port)
 }
 
 fn load_rom(port: &mut Box<dyn SerialPort>, file: Option<String>) -> anyhow::Result<String> {
@@ -97,6 +118,11 @@ fn load_rom(port: &mut Box<dyn SerialPort>, file: Option<String>) -> anyhow::Res
     let rom_buffer = fs::read(&path)?;
 
     read_output(port);
+
+    port.write_all(b"mode f\r").expect("write data failed");
+    port.flush().ok();
+    wait_for_str(port, "FLASH");
+
     write_all(port, rom_buffer);
 
     port.flush()?;
@@ -154,6 +180,8 @@ pub fn write_bank(port: &mut Box<dyn SerialPort>, bank: u8, data: &[u8]) {
 
     if checksum.contains(&format!("{:X}", crc32_in)) {
         println!("{}", style("Checksum valid").green());
+    } else {
+        panic!("Checksum failed, try again and/or ping burdock");
     }
 }
 
@@ -184,6 +212,51 @@ fn wait_for_str(port: &mut Box<dyn SerialPort>, contains: &str) -> String {
             _ => continue,
         }
     }
+}
+
+pub fn flash_firmware(port_name: String, firmware: Option<String>) {
+    let mut tmp = NamedTempFile::new().unwrap();
+
+    let firmware_file = match firmware {
+        None => {
+            tmp.write_all(&FIRMWARE).unwrap();
+            tmp.path().to_str().unwrap().to_string()
+        }
+        Some(path) => {
+            path
+        }
+    };
+
+    flash_optiboot_da(&port_name, &firmware_file);
+}
+
+pub fn flash_optiboot_da(port: &str, firmware_path: &str) {
+    let status = std::process::Command::new("avrdude")
+        .args(&[
+            "-v",
+            "-p", "avr64da64",
+            "-c", "arduino",
+            "-P", port,
+            "-b", "115200",
+            "-D",
+            "-U", &format!("flash:w:{}:i", firmware_path),
+        ])
+        .status()
+        .expect("Failed to run avrdude");
+
+    if !status.success() {
+        panic!("avrdude exited with status {}", status);
+    }
+}
+
+
+pub fn dump(port: &mut Box<dyn SerialPort>) {
+    let mut buf = [0u8; 4096*4];
+    port.write_all(b"dump\r").unwrap();
+    port.flush().ok();
+
+    port.read_exact(&mut buf).unwrap();
+    println!("{:?}", &buf);
 }
 
 

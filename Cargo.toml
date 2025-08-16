@@ -1,6 +1,6 @@
 [package]
 name = "gtld"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 
 description = "GameTank Loader! For loading gametank roms onto 2M Flash cartridges using the Gametank Cartridge Programmer v4"
@@ -13,3 +13,4 @@ dialoguer = "0.11.0"
 structopt = "0.3.26"
 anyhow = "1.0.99"
 crc32fast = "1.5.0"
+tempfile = "3.20.0"

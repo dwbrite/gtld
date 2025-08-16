@@ -148,13 +148,14 @@ dependencies = [
 
 [[package]]
 name = "gtld"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "crc32fast",
  "dialoguer",
  "serialport",
  "structopt",
+ "tempfile",
 ]
 
 [[package]]
