@@ -5,6 +5,7 @@ use std::process::exit;
 use std::thread::sleep;
 use std::time::Duration;
 use anyhow::anyhow;
+use dialoguer::console::style;
 use serialport::{available_ports, SerialPort, SerialPortInfo};
 use structopt::StructOpt;
 
@@ -91,7 +92,12 @@ pub fn read_output(port: &mut Box<dyn SerialPort>) {
     let mut buf = [0u8; 1024];
     match port.read(&mut buf) {
         Ok(n) if n > 0 => {
-            println!("{}", String::from_utf8_lossy(&buf[..n]));
+            let line = String::from_utf8_lossy(&buf[..n]);
+            let mut styled = style(&line).dim();
+            if line.contains(">") {
+                styled = styled.italic();
+            }
+            println!("{}", styled);
         }
         _ => panic!("Waited too long for output"),
     }
@@ -100,7 +106,6 @@ pub fn read_output(port: &mut Box<dyn SerialPort>) {
 
 pub fn write_bank(port: &mut Box<dyn SerialPort>, bank: u8, data: &[u8]) {
     let crc32_in = crc32fast::hash(data);
-    println!("input hash: {:X}", crc32_in);
 
     port.write_all(format!("shift {:X}\r", bank).as_bytes()).expect("Failed to write bank");
     port.flush().ok();
@@ -129,7 +134,7 @@ pub fn write_bank(port: &mut Box<dyn SerialPort>, bank: u8, data: &[u8]) {
     let checksum = wait_for_str(port, "CRC32");
 
     if checksum.contains(&format!("{:X}", crc32_in)) {
-        println!("checksum valid");
+        println!("{}", style("Checksum valid").green());
     }
 }
 
@@ -142,7 +147,12 @@ fn wait_for_str(port: &mut Box<dyn SerialPort>, contains: &str) -> String {
             Ok(1) => {
                 if byte[0] == b'\n' {
                     let line = String::from_utf8_lossy(&buf);
-                    println!("{line}");
+                    let mut styled = style(&line).dim();
+                    if line.contains(">") {
+                        styled = styled.italic();
+                    }
+                    println!("{}", styled);
+
                     if line.contains(contains) {
                         return line.to_string();
                     } else {
@@ -167,7 +177,7 @@ pub fn write_all(port: &mut Box<dyn SerialPort>, data: Vec<u8>) {
 
     let num_banks = data.len() / 16_384; // # of 16k banks
     let first_bank = 128 - num_banks;
-    println!("WRITING {} BANKS!!!!", num_banks);
+    println!("Writing {} bank(s)", num_banks);
 
     port.write_all(b"reset\r").expect("reset failed");
     port.flush().ok();
