@@ -191,7 +191,7 @@ pub fn write_all(port: &mut Box<dyn SerialPort>, data: Vec<u8>) {
     let mut data = data.to_vec();
     let remainder = data.len() % 16_384;
     if remainder != 0 {
-        data.splice(0..0, std::iter::repeat(0).take(16_384 - remainder));
+        data.splice(0..0, std::iter::repeat(0xFF).take(16_384 - remainder));
     }
 
     let num_banks = data.len() / 16_384; // # of 16k banks
@@ -209,6 +209,11 @@ pub fn write_all(port: &mut Box<dyn SerialPort>, data: Vec<u8>) {
     for (idx, shifted_bank) in (first_bank..128).enumerate() {
         let start = idx * 16384;
         let end = (idx+1) * 16384;
+
+        let hash = crc32fast::hash(&data[start..end]);
+        if hash == 0xAB_54_D2_86 {
+            continue;
+        }
         write_bank(port, shifted_bank as u8, &data[start..end]);
     }
 }
